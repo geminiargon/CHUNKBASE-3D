@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ChunkBase 3D — Exact 2D Minecraft Java Seed Map (Cubiomes WASM)</title>
+  <title>ChunkBase 3D — Live 2D + Real Cubiomes 3D Terrain & PaperMC Voxel Viewer</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <style>
     html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #0b1120; color: #f1f5f9; font-family: system-ui, -apple-system, sans-serif; }
     .glass { background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(10px); border: 1px solid rgba(148, 163, 184, 0.16); }
@@ -16,11 +17,17 @@
 
   <!-- Top Controls -->
   <header class="glass z-30 px-3 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800">
-    <div class="flex items-center gap-2">
-      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-slate-950 font-black text-xs shadow">CB</div>
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-slate-950 font-black text-xs shadow">3D</div>
       <div>
-        <div class="text-sm font-extrabold leading-tight">ChunkBase <span class="text-emerald-400">Next</span></div>
+        <div class="text-sm font-extrabold leading-tight">ChunkBase <span class="text-emerald-400">3D</span></div>
         <div id="engine-status" class="text-[10px] text-amber-300 font-medium">Loading Cubiomes WASM...</div>
+      </div>
+
+      <!-- 2D / 3D Mode Switcher -->
+      <div class="flex bg-slate-900 p-0.5 rounded-lg border border-slate-700 ml-1">
+        <button id="tab-2d" class="px-2.5 py-1 rounded-md text-xs font-bold bg-emerald-500 text-slate-950">2D Map</button>
+        <button id="tab-3d" class="px-2.5 py-1 rounded-md text-xs font-bold text-slate-300 hover:text-white">3D View</button>
       </div>
     </div>
 
@@ -54,66 +61,129 @@
     </div>
   </header>
 
-  <!-- Structure & Overlay Toggle Bar -->
+  <!-- Structure & Overlay Toggle Bar (2D Mode) -->
   <div id="feature-bar" class="glass z-20 px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto border-b border-slate-800 text-xs"></div>
 
-  <!-- Map Canvas -->
+  <!-- MAIN CONTAINER -->
   <main class="relative flex-1 w-full bg-slate-950 overflow-hidden">
-    <canvas id="map-canvas" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
 
-    <!-- Hover Tooltip -->
-    <div id="hover-tip" class="hidden pointer-events-none fixed z-40 glass px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white shadow-xl"></div>
+    <!-- ==================== 2D SEED MAP VIEW ==================== -->
+    <section id="view-2d" class="relative w-full h-full">
+      <canvas id="map-canvas" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+      <div id="hover-tip" class="hidden pointer-events-none fixed z-40 glass px-2.5 py-1 rounded-lg text-[11px] font-semibold text-white shadow-xl"></div>
 
-    <!-- Bottom-Left Controls: Cursor + Highlight Biomes + X/Z Jump -->
-    <div class="absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-2 max-w-[calc(100vw-24px)]">
-      <div class="glass px-3 py-1.5 rounded-lg text-xs font-mono text-slate-200 flex items-center gap-2">
-        <span id="cursor-coords">X: 0, Z: 0</span>
-        <span class="text-slate-600">|</span>
-        <span id="cursor-biome" class="text-emerald-400 font-sans font-semibold">Plains</span>
-      </div>
-
-      <div class="glass px-2 py-1 rounded-lg flex items-center gap-1.5 text-xs">
-        <span class="text-slate-400 font-medium">Highlight:</span>
-        <select id="biome-highlight" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-slate-200 max-w-[155px]">
-          <option value="-1">None (All Biomes)</option>
-        </select>
-      </div>
-
-      <div class="glass px-2 py-1 rounded-lg flex items-center gap-1.5 text-xs">
-        <span class="text-slate-400 font-mono">X:</span>
-        <input id="jump-x" type="number" placeholder="0" class="w-16 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-xs" />
-        <span class="text-slate-400 font-mono">Z:</span>
-        <input id="jump-z" type="number" placeholder="0" class="w-16 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-xs" />
-        <button id="btn-jump" class="px-2 py-0.5 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold">Go!</button>
-        <label class="flex items-center gap-1 ml-1 text-slate-300 cursor-pointer">
-          <input id="chk-grid" type="checkbox" checked class="accent-emerald-500" />
-          <span>Grid</span>
-        </label>
-      </div>
-    </div>
-
-    <!-- Structure Info Popup -->
-    <div id="info-card" class="hidden absolute bottom-3 right-3 z-20 glass rounded-xl p-3.5 w-64 shadow-2xl border border-slate-700">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <span id="info-dot" class="w-3 h-3 rounded-full inline-block"></span>
-          <span id="info-title" class="text-sm font-bold text-white">Village</span>
+      <!-- Bottom-Left Controls -->
+      <div class="absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-2 max-w-[calc(100vw-24px)]">
+        <div class="glass px-3 py-1.5 rounded-lg text-xs font-mono text-slate-200 flex items-center gap-2">
+          <span id="cursor-coords">X: 0, Z: 0</span>
+          <span class="text-slate-600">|</span>
+          <span id="cursor-biome" class="text-emerald-400 font-sans font-semibold">Plains</span>
         </div>
-        <button id="btn-close-info" class="text-slate-400 hover:text-white text-xs">✕</button>
-      </div>
-      <div id="info-coords" class="text-xs font-mono text-emerald-300 mt-1.5">X: 0, Z: 0</div>
-      <div id="info-meta" class="text-[11px] text-slate-400 mt-0.5">0 blocks from spawn</div>
-      <button id="btn-copy-tp" class="mt-2.5 w-full py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-xs font-mono font-semibold text-emerald-200 transition">
-        Copy /tp command
-      </button>
-    </div>
 
-    <!-- Zoom Controls -->
-    <div class="absolute top-3 right-3 z-20 flex flex-col gap-1.5">
-      <button id="btn-zoom-in" title="Zoom In" class="glass hover:bg-slate-800 w-8 h-8 rounded-lg font-bold">+</button>
-      <button id="btn-zoom-out" title="Zoom Out" class="glass hover:bg-slate-800 w-8 h-8 rounded-lg font-bold">−</button>
-      <button id="btn-spawn" title="Go to World Spawn" class="glass hover:bg-slate-800 w-8 h-8 rounded-lg text-emerald-400 text-xs font-bold">SP</button>
-    </div>
+        <div class="glass px-2 py-1 rounded-lg flex items-center gap-1.5 text-xs">
+          <span class="text-slate-400 font-medium">Highlight:</span>
+          <select id="biome-highlight" class="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-slate-200 max-w-[155px]">
+            <option value="-1">None (All Biomes)</option>
+          </select>
+        </div>
+
+        <div class="glass px-2 py-1 rounded-lg flex items-center gap-1.5 text-xs">
+          <span class="text-slate-400 font-mono">X:</span>
+          <input id="jump-x" type="number" placeholder="0" class="w-16 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-xs" />
+          <span class="text-slate-400 font-mono">Z:</span>
+          <input id="jump-z" type="number" placeholder="0" class="w-16 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 font-mono text-xs" />
+          <button id="btn-jump" class="px-2 py-0.5 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold">Go!</button>
+          <label class="flex items-center gap-1 ml-1 text-slate-300 cursor-pointer">
+            <input id="chk-grid" type="checkbox" checked class="accent-emerald-500" />
+            <span>Grid</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Structure Info Popup with Inspect in 3D Button -->
+      <div id="info-card" class="hidden absolute bottom-3 right-3 z-20 glass rounded-xl p-3.5 w-68 shadow-2xl border border-slate-700">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span id="info-dot" class="w-3 h-3 rounded-full inline-block"></span>
+            <span id="info-title" class="text-sm font-bold text-white">Village</span>
+          </div>
+          <button id="btn-close-info" class="text-slate-400 hover:text-white text-xs">✕</button>
+        </div>
+        <div id="info-coords" class="text-xs font-mono text-emerald-300 mt-1.5">X: 0, Z: 0</div>
+        <div id="info-meta" class="text-[11px] text-slate-400 mt-0.5">0 blocks from spawn</div>
+        <div class="mt-3 flex flex-col gap-1.5">
+          <button id="btn-inspect-3d" class="w-full py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold shadow-lg shadow-emerald-500/20 transition">
+            Inspect in 3D →
+          </button>
+          <button id="btn-copy-tp" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-mono text-slate-200 transition">
+            Copy /tp command
+          </button>
+        </div>
+      </div>
+
+      <!-- 2D Zoom Controls -->
+      <div class="absolute top-3 right-3 z-20 flex flex-col gap-1.5">
+        <button id="btn-zoom-in" title="Zoom In" class="glass hover:bg-slate-800 w-8 h-8 rounded-lg font-bold">+</button>
+        <button id="btn-zoom-out" title="Zoom Out" class="glass hover:bg-slate-800 w-8 h-8 rounded-lg font-bold">−</button>
+        <button id="btn-spawn" title="Go to World Spawn" class="glass hover:bg-slate-800 w-8 h-8 rounded-lg text-emerald-400 text-xs font-bold">SP</button>
+      </div>
+    </section>
+
+    <!-- ==================== 3D REAL TERRAIN + PAPER VOXEL VIEW ==================== -->
+    <section id="view-3d" class="hidden relative w-full h-full">
+      <div id="three-root" class="w-full h-full cursor-grab active:cursor-grabbing"></div>
+
+      <!-- Left 3D HUD -->
+      <aside class="absolute top-3 left-3 z-20 glass rounded-xl p-3.5 w-72 max-w-[calc(100vw-24px)] space-y-3 shadow-2xl">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span id="hud3d-mode-badge" class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Cubiomes 3D Terrain</span>
+            <h2 id="hud3d-title" class="text-sm font-bold text-white mt-1">Village Terrain</h2>
+            <p id="hud3d-coords" class="text-xs font-mono text-slate-400">X: 0, Z: 0 · 256×256 blocks</p>
+          </div>
+          <button id="btn-back-2d" class="px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-semibold text-slate-200">← 2D</button>
+        </div>
+
+        <!-- Terrain Height Exaggeration / Water Toggle -->
+        <div id="terrain-controls" class="space-y-2 border-t border-slate-800 pt-2.5">
+          <div>
+            <div class="flex justify-between text-[11px] text-slate-300 mb-1">
+              <span>Area Radius</span>
+              <span id="radius-label" class="font-mono text-emerald-400">256×256</span>
+            </div>
+            <select id="terrain-size-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-200">
+              <option value="64">256 × 256 blocks (Fast)</option>
+              <option value="96">384 × 384 blocks (Wide)</option>
+              <option value="128">512 × 512 blocks (Huge)</option>
+            </select>
+          </div>
+          <div class="flex gap-1.5">
+            <button id="btn-3d-reset-cam" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold">Reset Cam</button>
+            <button id="btn-3d-spin" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold">Spin: OFF</button>
+          </div>
+        </div>
+
+        <!-- Phase 3B: Option B Exact PaperMC Chunks Loader -->
+        <div class="border-t border-slate-800 pt-2.5 space-y-2">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-300">Exact Houses & Blacksmith (Option B)</div>
+          <p class="text-[11px] text-slate-400 leading-snug">Load a chunk JSON from your PaperMC server plugin to inspect exact buildings, Blacksmiths & chests.</p>
+          <div class="flex gap-1.5">
+            <input id="paper-url-input" type="text" value="http://localhost:8085/api/area" class="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-200" />
+            <button id="btn-fetch-paper" class="px-2.5 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-[11px] font-bold shrink-0">Fetch</button>
+          </div>
+          <label class="block w-full text-center py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-indigo-200 cursor-pointer transition">
+            <input id="paper-json-file" type="file" accept=".json" class="hidden" />
+            Import Paper Chunk .JSON
+          </label>
+          <div id="paper-bs-box" class="hidden rounded-lg p-2 bg-emerald-500/15 border border-emerald-500/40 text-xs text-emerald-200 font-semibold"></div>
+        </div>
+      </aside>
+
+      <!-- Bottom-Right 3D Hint -->
+      <div class="absolute bottom-3 right-3 z-20 glass px-3 py-1.5 rounded-lg text-[11px] text-slate-400">
+        Drag: Orbit · Right-Drag: Pan · Scroll: Zoom · WASD: Fly
+      </div>
+    </section>
 
     <!-- Toast -->
     <div id="toast" class="hidden fixed top-24 left-1/2 -translate-x-1/2 z-50 glass px-4 py-1.5 rounded-full text-xs font-semibold text-emerald-300 border border-emerald-500/40 shadow-xl"></div>
@@ -124,7 +194,6 @@
   (function () {
     'use strict';
 
-    // Cubiomes StructureType enum IDs (finders.h)
     const STRUCTURES = [
       { id: 5,  name: 'Village',          short: 'V',  color: '#10b981', dim: 0,  enabled: true  },
       { id: 3,  name: 'Desert Temple',    short: 'DT', color: '#f59e0b', dim: 0,  enabled: true  },
@@ -147,6 +216,7 @@
 
     const state = {
       mod: null,
+      mode: '2d',
       seedStr: '1553598265202482662',
       version: 99,
       dim: 0,
@@ -166,7 +236,10 @@
       lastX: 0,
       lastY: 0,
       selectedPin: null,
-      biomeNameCache: {}
+      biomeNameCache: {},
+      target3d: { name: 'World Spawn', bx: 0, bz: 0, color: '#10b981' },
+      terrainCells: 64,
+      spin3d: false
     };
 
     let toastTimer;
@@ -175,7 +248,7 @@
       el.textContent = msg;
       el.classList.remove('hidden');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
     }
 
     function formatBiomeName(raw) {
@@ -186,9 +259,7 @@
     function getBiomeName(bid) {
       if (state.biomeNameCache[bid]) return state.biomeNameCache[bid];
       if (!state.mod) return `Biome #${bid}`;
-      const ptr = state.mod._cb_get_biome_name(bid);
-      const raw = state.mod.UTF8ToString(ptr);
-      const pretty = formatBiomeName(raw);
+      const pretty = formatBiomeName(state.mod.UTF8ToString(state.mod._cb_get_biome_name(bid)));
       state.biomeNameCache[bid] = pretty;
       return pretty;
     }
@@ -196,11 +267,9 @@
     function populateBiomeDropdown() {
       if (!state.mod) return;
       const sel = document.getElementById('biome-highlight');
-      const entries = [];
-      const seen = new Set();
+      const entries = [], seen = new Set();
       for (let id = 0; id < 256; id++) {
-        const ptr = state.mod._cb_get_biome_name(id);
-        const raw = state.mod.UTF8ToString(ptr);
+        const raw = state.mod.UTF8ToString(state.mod._cb_get_biome_name(id));
         if (!raw || raw === 'unknown' || raw === 'none' || seen.has(raw)) continue;
         seen.add(raw);
         entries.push({ id, name: formatBiomeName(raw) });
@@ -242,33 +311,16 @@
     function buildFeatureBar() {
       const bar = document.getElementById('feature-bar');
       let html = '';
-
       if (state.dim === 0) {
-        const shCls = state.showStrongholds
-          ? 'bg-teal-500/25 text-teal-200 border-teal-400/60'
-          : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-slate-200';
-        html += `<button id="btn-toggle-strongholds" class="px-2.5 py-1 rounded-md border font-semibold shrink-0 flex items-center gap-1.5 ${shCls}">
-          <span class="w-2.5 h-2.5 rounded-full inline-block bg-teal-400"></span><span>Strongholds</span>
-        </button>`;
-
-        const slCls = state.showSlimes
-          ? 'bg-lime-500/25 text-lime-200 border-lime-400/60'
-          : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-slate-200';
-        html += `<button id="btn-toggle-slimes" class="px-2.5 py-1 rounded-md border font-semibold shrink-0 flex items-center gap-1.5 ${slCls}">
-          <span class="w-2.5 h-2.5 rounded-sm inline-block bg-lime-400"></span><span>Slime Chunks</span>
-        </button>`;
+        const shCls = state.showStrongholds ? 'bg-teal-500/25 text-teal-200 border-teal-400/60' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-slate-200';
+        html += `<button id="btn-toggle-strongholds" class="px-2.5 py-1 rounded-md border font-semibold shrink-0 flex items-center gap-1.5 ${shCls}"><span class="w-2.5 h-2.5 rounded-full inline-block bg-teal-400"></span><span>Strongholds</span></button>`;
+        const slCls = state.showSlimes ? 'bg-lime-500/25 text-lime-200 border-lime-400/60' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-slate-200';
+        html += `<button id="btn-toggle-slimes" class="px-2.5 py-1 rounded-md border font-semibold shrink-0 flex items-center gap-1.5 ${slCls}"><span class="w-2.5 h-2.5 rounded-sm inline-block bg-lime-400"></span><span>Slime Chunks</span></button>`;
       }
-
       html += STRUCTURES.filter(s => s.dim === state.dim).map(s => {
-        const cls = s.enabled
-          ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50'
-          : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-slate-200';
-        return `<button data-sid="${s.id}" class="feat-btn px-2.5 py-1 rounded-md border font-semibold shrink-0 flex items-center gap-1.5 ${cls}">
-          <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:${s.color}"></span>
-          <span>${s.name}</span>
-        </button>`;
+        const cls = s.enabled ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-slate-200';
+        return `<button data-sid="${s.id}" class="feat-btn px-2.5 py-1 rounded-md border font-semibold shrink-0 flex items-center gap-1.5 ${cls}"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:${s.color}"></span><span>${s.name}</span></button>`;
       }).join('');
-
       bar.innerHTML = html;
 
       const shBtn = document.getElementById('btn-toggle-strongholds');
@@ -276,11 +328,9 @@
       const slBtn = document.getElementById('btn-toggle-slimes');
       if (slBtn) slBtn.addEventListener('click', () => {
         state.showSlimes = !state.showSlimes;
-        if (state.showSlimes && state.blocksPerPx > 3) showToast('Zoom in closer to see individual Slime Chunks');
-        buildFeatureBar();
-        renderMap();
+        if (state.showSlimes && state.blocksPerPx > 3) showToast('Zoom in closer to see Slime Chunks');
+        buildFeatureBar(); renderMap();
       });
-
       bar.querySelectorAll('.feat-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const item = STRUCTURES.find(s => s.id === Number(btn.dataset.sid));
@@ -295,30 +345,26 @@
       const { lo, hi } = parseJavaSeed64(state.seedStr);
       state.mod._cb_init(state.version, state.dim, lo >>> 0, hi >>> 0);
 
-      // World Spawn
       const spPtr = state.mod._malloc(8);
       state.mod._cb_get_spawn(spPtr);
       state.spawn = [state.mod.HEAP32[spPtr >> 2], state.mod.HEAP32[(spPtr >> 2) + 1]];
       state.mod._free(spPtr);
 
-      // Strongholds (first 12: Ring 1 + Ring 2)
       state.strongholds = [];
       if (state.dim === 0) {
         const maxSH = 12;
         const shPtr = state.mod._malloc(maxSH * 2 * 4);
         const found = state.mod._cb_get_strongholds(maxSH, shPtr);
         for (let i = 0; i < found; i++) {
-          state.strongholds.push([
-            state.mod.HEAP32[(shPtr >> 2) + i * 2],
-            state.mod.HEAP32[(shPtr >> 2) + i * 2 + 1]
-          ]);
+          state.strongholds.push([state.mod.HEAP32[(shPtr >> 2) + i * 2], state.mod.HEAP32[(shPtr >> 2) + i * 2 + 1]]);
         }
         state.mod._free(shPtr);
       }
 
       populateBiomeDropdown();
       updateHash();
-      renderMap();
+      if (state.mode === '2d') renderMap();
+      else loadCubiomes3DTerrain(state.target3d);
     }
 
     function drawPin(ctx, sx, sy, color, label, isRing) {
@@ -330,7 +376,6 @@
       ctx.lineWidth = isRing ? 2.5 : 2;
       ctx.strokeStyle = isRing ? '#ecfeff' : '#0f172a';
       ctx.stroke();
-
       ctx.fillStyle = '#0f172a';
       ctx.font = 'bold 9px system-ui, sans-serif';
       ctx.textAlign = 'center';
@@ -340,7 +385,7 @@
     }
 
     function renderMap() {
-      if (!state.mod) return;
+      if (!state.mod || state.mode !== '2d') return;
       const canvas = document.getElementById('map-canvas');
       const rect = canvas.parentElement.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
@@ -364,26 +409,19 @@
       if (ok) {
         const pixels = new Uint8ClampedArray(state.mod.HEAPU8.buffer, ptr, byteLen);
         const off = document.createElement('canvas');
-        off.width = wCells;
-        off.height = hCells;
+        off.width = wCells; off.height = hCells;
         off.getContext('2d').putImageData(new ImageData(pixels, wCells, hCells), 0, 0);
-
         ctx.imageSmoothingEnabled = false;
-        const drawX = (startCellX * scale - topLeftBlockX) / state.blocksPerPx;
-        const drawY = (startCellZ * scale - topLeftBlockZ) / state.blocksPerPx;
-        ctx.drawImage(off, drawX, drawY, wCells * cellPx, hCells * cellPx);
+        ctx.drawImage(off, (startCellX * scale - topLeftBlockX) / state.blocksPerPx, (startCellZ * scale - topLeftBlockZ) / state.blocksPerPx, wCells * cellPx, hCells * cellPx);
       }
       state.mod._free(ptr);
 
       const maxBX = topLeftBlockX + canvas.width * state.blocksPerPx;
       const maxBZ = topLeftBlockZ + canvas.height * state.blocksPerPx;
 
-      // Slime Chunks overlay (when zoomed in enough)
       if (state.showSlimes && state.dim === 0 && state.blocksPerPx <= 4.5) {
-        const minCX = Math.floor(topLeftBlockX / 16);
-        const maxCX = Math.ceil(maxBX / 16);
-        const minCZ = Math.floor(topLeftBlockZ / 16);
-        const maxCZ = Math.ceil(maxBZ / 16);
+        const minCX = Math.floor(topLeftBlockX / 16), maxCX = Math.ceil(maxBX / 16);
+        const minCZ = Math.floor(topLeftBlockZ / 16), maxCZ = Math.ceil(maxBZ / 16);
         const chunkPx = 16 / state.blocksPerPx;
         ctx.fillStyle = 'rgba(132, 204, 22, 0.55)';
         ctx.strokeStyle = 'rgba(21, 128, 61, 0.65)';
@@ -400,7 +438,6 @@
         }
       }
 
-      // Grid lines + Chunkbase-style Coordinate Rulers
       if (state.showGrid) {
         const gridStep = state.blocksPerPx >= 12 ? 1024 : (state.blocksPerPx >= 5 ? 512 : 256);
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.30)';
@@ -410,67 +447,47 @@
           const sx = (gx - topLeftBlockX) / state.blocksPerPx;
           ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, canvas.height); ctx.stroke();
           if (sx > 48 && sx < canvas.width - 48) {
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-            ctx.fillRect(sx - 22, 6, 44, 15);
-            ctx.fillStyle = '#e2e8f0';
-            ctx.textAlign = 'center';
-            ctx.fillText(String(gx), sx, 17);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.78)'; ctx.fillRect(sx - 22, 6, 44, 15);
+            ctx.fillStyle = '#e2e8f0'; ctx.textAlign = 'center'; ctx.fillText(String(gx), sx, 17);
           }
         }
         for (let gz = Math.floor(topLeftBlockZ / gridStep) * gridStep; gz <= maxBZ; gz += gridStep) {
           const sy = (gz - topLeftBlockZ) / state.blocksPerPx;
           ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(canvas.width, sy); ctx.stroke();
           if (sy > 32 && sy < canvas.height - 64) {
-            ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-            ctx.fillRect(6, sy - 7, 44, 15);
-            ctx.fillStyle = '#e2e8f0';
-            ctx.textAlign = 'center';
-            ctx.fillText(String(gz), 28, sy + 4);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.78)'; ctx.fillRect(6, sy - 7, 44, 15);
+            ctx.fillStyle = '#e2e8f0'; ctx.textAlign = 'center'; ctx.fillText(String(gz), 28, sy + 4);
           }
         }
       }
 
       const pins = [];
-
-      // World Spawn
       if (state.dim === 0) {
         const spx = (state.spawn[0] - topLeftBlockX) / state.blocksPerPx;
         const spy = (state.spawn[1] - topLeftBlockZ) / state.blocksPerPx;
-        ctx.beginPath();
-        ctx.arc(spx, spy, 8, 0, Math.PI * 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.fill();
-        ctx.lineWidth = 2.5;
-        ctx.strokeStyle = '#ef4444';
-        ctx.stroke();
+        ctx.beginPath(); ctx.arc(spx, spy, 8, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff'; ctx.fill();
+        ctx.lineWidth = 2.5; ctx.strokeStyle = '#ef4444'; ctx.stroke();
         pins.push({ name: 'World Spawn', bx: state.spawn[0], bz: state.spawn[1], sx: spx, sy: spy, color: '#ef4444' });
       }
-
-      // Strongholds
       if (state.showStrongholds && state.dim === 0) {
         for (const [bx, bz] of state.strongholds) {
           if (bx < topLeftBlockX - 64 || bx > maxBX + 64 || bz < topLeftBlockZ - 64 || bz > maxBZ + 64) continue;
-          const sx = (bx - topLeftBlockX) / state.blocksPerPx;
-          const sy = (bz - topLeftBlockZ) / state.blocksPerPx;
+          const sx = (bx - topLeftBlockX) / state.blocksPerPx, sy = (bz - topLeftBlockZ) / state.blocksPerPx;
           drawPin(ctx, sx, sy, '#14b8a6', 'SH', true);
           pins.push({ name: 'Stronghold', bx, bz, sx, sy, color: '#14b8a6' });
         }
       }
 
-      // Regular Cubiomes Structures
-      const minBX = Math.floor(topLeftBlockX);
-      const minBZ = Math.floor(topLeftBlockZ);
       const maxPerType = 140;
       const outPtr = state.mod._malloc(maxPerType * 2 * 4);
-
       for (const s of STRUCTURES) {
         if (!s.enabled || s.dim !== state.dim) continue;
-        const n = state.mod._cb_find_structures(s.id, minBX, minBZ, Math.ceil(maxBX), Math.ceil(maxBZ), outPtr, maxPerType);
+        const n = state.mod._cb_find_structures(s.id, Math.floor(topLeftBlockX), Math.floor(topLeftBlockZ), Math.ceil(maxBX), Math.ceil(maxBZ), outPtr, maxPerType);
         for (let i = 0; i < n; i++) {
           const bx = state.mod.HEAP32[(outPtr >> 2) + i * 2];
           const bz = state.mod.HEAP32[(outPtr >> 2) + i * 2 + 1];
-          const sx = (bx - topLeftBlockX) / state.blocksPerPx;
-          const sy = (bz - topLeftBlockZ) / state.blocksPerPx;
+          const sx = (bx - topLeftBlockX) / state.blocksPerPx, sy = (bz - topLeftBlockZ) / state.blocksPerPx;
           drawPin(ctx, sx, sy, s.color, s.short, false);
           pins.push({ name: s.name, bx, bz, sx, sy, color: s.color });
         }
@@ -479,29 +496,287 @@
       state.pins = pins;
     }
 
+    // =========================================================================
+    // THREE.JS 3D ENGINE (PHASE 3A: REAL CUBIOMES TERRAIN + PHASE 3B: PAPER JSON)
+    // =========================================================================
+    let scene, camera, renderer, worldGroup, animId;
+    const cam3d = {
+      target: new THREE.Vector3(0, 18, 0),
+      yaw: Math.PI * 0.25,
+      pitch: 0.55,
+      radius: 78,
+      dragging: false,
+      panning: false,
+      lastX: 0,
+      lastY: 0,
+      keys: {}
+    };
+
+    function initThree() {
+      const root = document.getElementById('three-root');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color('#0c1528');
+      scene.fog = new THREE.Fog('#0c1528', 110, 290);
+
+      camera = new THREE.PerspectiveCamera(48, Math.max(1, root.clientWidth) / Math.max(1, root.clientHeight), 0.5, 600);
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(root.clientWidth || window.innerWidth, root.clientHeight || window.innerHeight);
+      root.innerHTML = '';
+      root.appendChild(renderer.domElement);
+
+      scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.85));
+      const sun = new THREE.DirectionalLight(0xfffbeb, 0.9);
+      sun.position.set(70, 120, 50);
+      scene.add(sun);
+
+      worldGroup = new THREE.Group();
+      scene.add(worldGroup);
+
+      const dom = renderer.domElement;
+      dom.addEventListener('contextmenu', e => e.preventDefault());
+      dom.addEventListener('pointerdown', e => {
+        if (e.button === 2 || e.shiftKey) cam3d.panning = true;
+        else cam3d.dragging = true;
+        cam3d.lastX = e.clientX; cam3d.lastY = e.clientY;
+        dom.setPointerCapture(e.pointerId);
+      });
+      dom.addEventListener('pointermove', e => {
+        if (!cam3d.dragging && !cam3d.panning) return;
+        const dx = e.clientX - cam3d.lastX, dy = e.clientY - cam3d.lastY;
+        cam3d.lastX = e.clientX; cam3d.lastY = e.clientY;
+        if (cam3d.dragging) {
+          cam3d.yaw -= dx * 0.007;
+          cam3d.pitch = Math.max(0.08, Math.min(Math.PI * 0.48, cam3d.pitch + dy * 0.007));
+        } else {
+          const sp = cam3d.radius * 0.0018;
+          cam3d.target.addScaledVector(new THREE.Vector3(Math.cos(cam3d.yaw), 0, -Math.sin(cam3d.yaw)), -dx * sp);
+          cam3d.target.addScaledVector(new THREE.Vector3(-Math.sin(cam3d.yaw), 0, -Math.cos(cam3d.yaw)), dy * sp);
+        }
+      });
+      dom.addEventListener('pointerup', () => { cam3d.dragging = false; cam3d.panning = false; });
+      dom.addEventListener('wheel', e => {
+        e.preventDefault();
+        cam3d.radius = Math.max(12, Math.min(220, cam3d.radius * (e.deltaY > 0 ? 1.1 : 0.91)));
+      }, { passive: false });
+
+      window.addEventListener('keydown', e => {
+        if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT')) return;
+        cam3d.keys[e.key.toLowerCase()] = true;
+      });
+      window.addEventListener('keyup', e => { cam3d.keys[e.key.toLowerCase()] = false; });
+
+      function loop() {
+        animId = requestAnimationFrame(loop);
+        if (state.mode !== '3d') return;
+        if (state.spin3d && !cam3d.dragging) cam3d.yaw += 0.005;
+        const sp = 0.7;
+        const fwd = new THREE.Vector3(-Math.sin(cam3d.yaw), 0, -Math.cos(cam3d.yaw));
+        const right = new THREE.Vector3(Math.cos(cam3d.yaw), 0, -Math.sin(cam3d.yaw));
+        if (cam3d.keys.w) cam3d.target.addScaledVector(fwd, sp);
+        if (cam3d.keys.s) cam3d.target.addScaledVector(fwd, -sp);
+        if (cam3d.keys.d) cam3d.target.addScaledVector(right, sp);
+        if (cam3d.keys.a) cam3d.target.addScaledVector(right, -sp);
+
+        camera.position.set(
+          cam3d.target.x + cam3d.radius * Math.cos(cam3d.pitch) * Math.sin(cam3d.yaw),
+          cam3d.target.y + cam3d.radius * Math.sin(cam3d.pitch),
+          cam3d.target.z + cam3d.radius * Math.cos(cam3d.pitch) * Math.cos(cam3d.yaw)
+        );
+        camera.lookAt(cam3d.target);
+        renderer.render(scene, camera);
+      }
+      loop();
+    }
+
+    function clearWorldGroup() {
+      while (worldGroup.children.length > 0) {
+        const obj = worldGroup.children.pop();
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) obj.material.dispose();
+      }
+    }
+
+    // PHASE 3A: Real Cubiomes 3D Terrain Mesh (1:4 block resolution, real elevation + real biomes)
+    function loadCubiomes3DTerrain(target) {
+      if (!state.mod || !worldGroup) return;
+      clearWorldGroup();
+      document.getElementById('paper-bs-box').classList.add('hidden');
+
+      const W = state.terrainCells;
+      const H = state.terrainCells;
+      const x4 = Math.floor(target.bx / 4) - Math.floor(W / 2);
+      const z4 = Math.floor(target.bz / 4) - Math.floor(H / 2);
+
+      const yPtr = state.mod._malloc(W * H * 4);
+      const rgbaPtr = state.mod._malloc(W * H * 4);
+      const ok = state.mod._cb_get_terrain_3d(x4, z4, W, H, yPtr, rgbaPtr);
+
+      if (ok) {
+        const heights = new Float32Array(state.mod.HEAPF32.buffer, yPtr, W * H);
+        const colors = new Uint8Array(state.mod.HEAPU8.buffer, rgbaPtr, W * H * 4);
+
+        const seaLevel = 63;
+        const yScale = 0.28; // 1 cell = 4 blocks horizontally, so scale Y proportionally
+        const geo = new THREE.BoxGeometry(1, 1, 1);
+        const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+        const inst = new THREE.InstancedMesh(geo, mat, W * H);
+        const dummy = new THREE.Object3D();
+        const col = new THREE.Color();
+
+        let centerH = 64;
+        for (let gz = 0; gz < H; gz++) {
+          for (let gx = 0; gx < W; gx++) {
+            const i = gz * W + gx;
+            const rawY = Math.max(40, Math.min(220, heights[i]));
+            if (gx === Math.floor(W / 2) && gz === Math.floor(H / 2)) centerH = rawY;
+            const colH = Math.max(1, (rawY - 38) * yScale);
+            dummy.position.set(gx - W / 2, colH / 2, gz - H / 2);
+            dummy.scale.set(1, colH, 1);
+            dummy.updateMatrix();
+            inst.setMatrixAt(i, dummy.matrix);
+
+            col.setRGB(colors[i * 4] / 255, colors[i * 4 + 1] / 255, colors[i * 4 + 2] / 255);
+            inst.setColorAt(i, col);
+          }
+        }
+        inst.instanceMatrix.needsUpdate = true;
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+        worldGroup.add(inst);
+
+        // Translucent Ocean Water Plane at Minecraft Y=63
+        if (state.dim === 0) {
+          const waterGeo = new THREE.PlaneGeometry(W, H);
+          const waterMat = new THREE.MeshLambertMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+          const water = new THREE.Mesh(waterGeo, waterMat);
+          water.rotation.x = -Math.PI / 2;
+          water.position.y = (seaLevel - 38) * yScale;
+          worldGroup.add(water);
+        }
+
+        // Glowing Structure Beacon at the exact clicked coordinates
+        const beaconY = Math.max(seaLevel, centerH);
+        const bTop = (beaconY - 38) * yScale;
+        const beamGeo = new THREE.CylinderGeometry(0.45, 0.45, 22, 12);
+        const beamMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(target.color || '#10b981'), transparent: true, opacity: 0.85 });
+        const beam = new THREE.Mesh(beamGeo, beamMat);
+        beam.position.set(0, bTop + 11, 0);
+        worldGroup.add(beam);
+
+        cam3d.target.set(0, bTop + 2, 0);
+        cam3d.radius = Math.max(48, W * 0.95);
+        document.getElementById('hud3d-mode-badge').textContent = 'Cubiomes Real 3D Terrain';
+        document.getElementById('hud3d-title').textContent = target.name;
+        document.getElementById('hud3d-coords').textContent = `X: ${target.bx}, Y: ~${Math.round(centerH)}, Z: ${target.bz} · ${W * 4}×${H * 4} blocks`;
+        document.getElementById('radius-label').textContent = `${W * 4}×${H * 4}`;
+      }
+
+      state.mod._free(yPtr);
+      state.mod._free(rgbaPtr);
+    }
+
+    // PHASE 3B: Render Exact PaperMC Server Chunk JSON in 3D Voxels
+    const PALETTE_COLORS = {
+      grass_block: '#5da13e', dirt: '#7a5638', stone: '#7b7f85', cobblestone: '#6b7075',
+      oak_planks: '#b48750', spruce_planks: '#6d4c2f', acacia_planks: '#b56133',
+      oak_log: '#5c4427', spruce_log: '#3b2919', oak_leaves: '#3f7d2f',
+      sand: '#dfd099', sandstone: '#d8c88d', snow_block: '#eef4fa', dirt_path: '#b69755',
+      water: '#2563eb', lava: '#f97316', chest: '#eab308', furnace: '#475569',
+      blast_furnace: '#334155', glass_pane: '#a5f3fc', hay_block: '#d4a72c', bell: '#facc15'
+    };
+
+    function renderPaperChunkJson(data) {
+      clearWorldGroup();
+      const [SX, SY, SZ] = data.size;
+      const palette = data.palette;
+      const blocks = data.blocks;
+
+      let solidCount = 0;
+      for (let i = 0; i < blocks.length; i++) if (blocks[i] > 0) solidCount++;
+
+      const geo = new THREE.BoxGeometry(1, 1, 1);
+      const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+      const inst = new THREE.InstancedMesh(geo, mat, solidCount);
+      const dummy = new THREE.Object3D();
+      const col = new THREE.Color();
+
+      let ptr = 0;
+      for (let y = 0; y < SY; y++) {
+        for (let z = 0; z < SZ; z++) {
+          for (let x = 0; x < SX; x++) {
+            const pid = blocks[(y * SZ + z) * SX + x];
+            if (!pid) continue;
+            const name = (palette[pid] || 'stone').replace('minecraft:', '');
+            dummy.position.set(x - SX / 2, y, z - SZ / 2);
+            dummy.updateMatrix();
+            inst.setMatrixAt(ptr, dummy.matrix);
+            col.set(PALETTE_COLORS[name] || '#8b95a5');
+            inst.setColorAt(ptr, col);
+            ptr++;
+          }
+        }
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      worldGroup.add(inst);
+
+      cam3d.target.set(0, SY / 2, 0);
+      cam3d.radius = Math.max(SX, SZ) * 1.15;
+      document.getElementById('hud3d-mode-badge').textContent = 'Exact PaperMC Chunks';
+      document.getElementById('hud3d-title').textContent = `Exact ${formatBiomeName(data.biome || 'village')} Chunks`;
+      document.getElementById('hud3d-coords').textContent = `Origin (${(data.origin || [0,0,0]).join(', ')}) · ${SX}×${SY}×${SZ}`;
+
+      const bsBox = document.getElementById('paper-bs-box');
+      bsBox.classList.remove('hidden');
+      bsBox.textContent = data.hasBlacksmith
+        ? `Blacksmith Detected! Coords: ${(data.blacksmithCoords || []).join(', ')}`
+        : 'No Blacksmith found in this chunk area.';
+      showToast('Loaded exact PaperMC chunks in 3D!');
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      const v2 = document.getElementById('view-2d');
+      const v3 = document.getElementById('view-3d');
+      const fbar = document.getElementById('feature-bar');
+      const t2 = document.getElementById('tab-2d');
+      const t3 = document.getElementById('tab-3d');
+
+      if (mode === '2d') {
+        v2.classList.remove('hidden'); v3.classList.add('hidden'); fbar.classList.remove('hidden');
+        t2.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-emerald-500 text-slate-950';
+        t3.className = 'px-2.5 py-1 rounded-md text-xs font-bold text-slate-300 hover:text-white';
+        setTimeout(renderMap, 15);
+      } else {
+        v3.classList.remove('hidden'); v2.classList.add('hidden'); fbar.classList.add('hidden');
+        t3.className = 'px-2.5 py-1 rounded-md text-xs font-bold bg-emerald-500 text-slate-950';
+        t2.className = 'px-2.5 py-1 rounded-md text-xs font-bold text-slate-300 hover:text-white';
+        const root = document.getElementById('three-root');
+        if (renderer && camera && root.clientWidth > 0) {
+          camera.aspect = root.clientWidth / root.clientHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(root.clientWidth, root.clientHeight);
+        }
+        loadCubiomes3DTerrain(state.target3d);
+      }
+    }
+
     function wireEvents() {
       const canvas = document.getElementById('map-canvas');
       const tip = document.getElementById('hover-tip');
 
       canvas.addEventListener('pointerdown', e => {
-        state.dragging = true;
-        state.moved = false;
-        state.lastX = e.clientX;
-        state.lastY = e.clientY;
+        state.dragging = true; state.moved = false;
+        state.lastX = e.clientX; state.lastY = e.clientY;
         canvas.setPointerCapture(e.pointerId);
       });
-
       canvas.addEventListener('pointermove', e => {
         const rect = canvas.getBoundingClientRect();
-        const mx = e.clientX - rect.left;
-        const my = e.clientY - rect.top;
+        const mx = e.clientX - rect.left, my = e.clientY - rect.top;
         const wx = Math.round(state.centerX + (mx - canvas.width / 2) * state.blocksPerPx);
         const wz = Math.round(state.centerZ + (my - canvas.height / 2) * state.blocksPerPx);
         document.getElementById('cursor-coords').textContent = `X: ${wx}, Z: ${wz}`;
-        if (state.mod) {
-          const bid = state.mod._cb_get_biome_at(wx, state.yLevel, wz);
-          document.getElementById('cursor-biome').textContent = getBiomeName(bid);
-        }
+        if (state.mod) document.getElementById('cursor-biome').textContent = getBiomeName(state.mod._cb_get_biome_at(wx, state.yLevel, wz));
 
         if (!state.dragging) {
           let hover = null, best = 13;
@@ -510,69 +785,102 @@
             if (d < best) { best = d; hover = p; }
           }
           if (hover) {
-            tip.textContent = `${hover.name} (${hover.bx}, ${hover.bz})`;
-            tip.style.left = `${e.clientX + 12}px`;
-            tip.style.top = `${e.clientY - 28}px`;
+            tip.textContent = `${hover.name} (${hover.bx}, ${hover.bz}) — Click to Inspect in 3D`;
+            tip.style.left = `${e.clientX + 12}px`; tip.style.top = `${e.clientY - 28}px`;
             tip.classList.remove('hidden');
-          } else {
-            tip.classList.add('hidden');
-          }
+          } else tip.classList.add('hidden');
           return;
         }
-
         tip.classList.add('hidden');
-        const dx = e.clientX - state.lastX;
-        const dy = e.clientY - state.lastY;
+        const dx = e.clientX - state.lastX, dy = e.clientY - state.lastY;
         if (Math.hypot(dx, dy) > 2) state.moved = true;
-        state.lastX = e.clientX;
-        state.lastY = e.clientY;
-        state.centerX -= dx * state.blocksPerPx;
-        state.centerZ -= dy * state.blocksPerPx;
+        state.lastX = e.clientX; state.lastY = e.clientY;
+        state.centerX -= dx * state.blocksPerPx; state.centerZ -= dy * state.blocksPerPx;
         renderMap();
       });
-
       canvas.addEventListener('pointerup', e => {
         const wasClick = !state.moved;
         state.dragging = false;
         updateHash();
         if (!wasClick) return;
         const rect = canvas.getBoundingClientRect();
-        const mx = e.clientX - rect.left;
-        const my = e.clientY - rect.top;
+        const mx = e.clientX - rect.left, my = e.clientY - rect.top;
         let hit = null, best = 14;
         for (const p of state.pins) {
           const d = Math.hypot(p.sx - mx, p.sy - my);
           if (d < best) { best = d; hit = p; }
         }
-        if (hit) {
-          state.selectedPin = hit;
-          const dist = Math.round(Math.hypot(hit.bx - state.spawn[0], hit.bz - state.spawn[1]));
-          document.getElementById('info-dot').style.background = hit.color;
-          document.getElementById('info-title').textContent = hit.name;
-          document.getElementById('info-coords').textContent = `X: ${hit.bx}, Z: ${hit.bz}`;
-          document.getElementById('info-meta').textContent = `${dist.toLocaleString()} blocks from spawn`;
-          document.getElementById('info-card').classList.remove('hidden');
+        if (!hit) {
+          const wx = Math.round(state.centerX + (mx - canvas.width / 2) * state.blocksPerPx);
+          const wz = Math.round(state.centerZ + (my - canvas.height / 2) * state.blocksPerPx);
+          hit = { name: getBiomeName(state.mod._cb_get_biome_at(wx, state.yLevel, wz)), bx: wx, bz: wz, color: '#38bdf8' };
         }
+        state.selectedPin = hit;
+        state.target3d = hit;
+        const dist = Math.round(Math.hypot(hit.bx - state.spawn[0], hit.bz - state.spawn[1]));
+        document.getElementById('info-dot').style.background = hit.color;
+        document.getElementById('info-title').textContent = hit.name;
+        document.getElementById('info-coords').textContent = `X: ${hit.bx}, Z: ${hit.bz}`;
+        document.getElementById('info-meta').textContent = `${dist.toLocaleString()} blocks from spawn`;
+        document.getElementById('info-card').classList.remove('hidden');
       });
-
       canvas.addEventListener('wheel', e => {
         e.preventDefault();
         state.blocksPerPx = Math.max(0.5, Math.min(32, state.blocksPerPx * (e.deltaY > 0 ? 1.2 : 0.84)));
         renderMap();
       }, { passive: false });
 
-      document.getElementById('btn-go-seed').addEventListener('click', () => {
-        state.seedStr = document.getElementById('seed-input').value.trim() || '0';
-        initGenerator();
+      document.getElementById('tab-2d').addEventListener('click', () => setMode('2d'));
+      document.getElementById('tab-3d').addEventListener('click', () => setMode('3d'));
+      document.getElementById('btn-back-2d').addEventListener('click', () => setMode('2d'));
+      document.getElementById('btn-inspect-3d').addEventListener('click', () => {
+        if (state.selectedPin) state.target3d = state.selectedPin;
+        setMode('3d');
       });
-      document.getElementById('seed-input').addEventListener('keydown', e => {
-        if (e.key === 'Enter') { state.seedStr = e.target.value.trim() || '0'; initGenerator(); }
+
+      document.getElementById('terrain-size-select').addEventListener('change', e => {
+        state.terrainCells = Number(e.target.value);
+        loadCubiomes3DTerrain(state.target3d);
       });
+      document.getElementById('btn-3d-reset-cam').addEventListener('click', () => {
+        cam3d.yaw = Math.PI * 0.25; cam3d.pitch = 0.55; cam3d.radius = Math.max(48, state.terrainCells * 0.95);
+      });
+      document.getElementById('btn-3d-spin').addEventListener('click', e => {
+        state.spin3d = !state.spin3d;
+        e.target.textContent = `Spin: ${state.spin3d ? 'ON' : 'OFF'}`;
+      });
+
+      // Phase 3B: Fetch from live PaperMC API or import local JSON
+      document.getElementById('btn-fetch-paper').addEventListener('click', async () => {
+        const base = document.getElementById('paper-url-input').value.trim();
+        const cx = Math.floor(state.target3d.bx / 16);
+        const cz = Math.floor(state.target3d.bz / 16);
+        const url = `${base}?seed=${encodeURIComponent(state.seedStr)}&cx=${cx}&cz=${cz}&radius=1`;
+        try {
+          showToast('Fetching exact chunks from PaperMC...');
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          renderPaperChunkJson(await res.json());
+        } catch (err) {
+          showToast('Could not reach Paper server — start PaperMC or use Import .JSON');
+        }
+      });
+      document.getElementById('paper-json-file').addEventListener('change', e => {
+        const f = e.target.files[0];
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = ev => {
+          try { renderPaperChunkJson(JSON.parse(ev.target.result)); }
+          catch (_) { showToast('Invalid chunk JSON file'); }
+        };
+        r.readAsText(f);
+      });
+
+      document.getElementById('btn-go-seed').addEventListener('click', () => { state.seedStr = document.getElementById('seed-input').value.trim() || '0'; initGenerator(); });
+      document.getElementById('seed-input').addEventListener('keydown', e => { if (e.key === 'Enter') { state.seedStr = e.target.value.trim() || '0'; initGenerator(); } });
       document.getElementById('btn-random').addEventListener('click', () => {
         const rnd = (BigInt(Math.floor(Math.random() * 1e9)) * 1000000000n + BigInt(Math.floor(Math.random() * 1e9))).toString();
-        state.seedStr = rnd;
-        document.getElementById('seed-input').value = rnd;
-        initGenerator();
+        state.seedStr = rnd; document.getElementById('seed-input').value = rnd; initGenerator();
       });
       document.getElementById('version-select').addEventListener('change', e => { state.version = Number(e.target.value); initGenerator(); });
       document.getElementById('dim-select').addEventListener('change', e => { state.dim = Number(e.target.value); state.highlightBiome = -1; buildFeatureBar(); initGenerator(); });
@@ -582,8 +890,7 @@
       document.getElementById('btn-jump').addEventListener('click', () => {
         state.centerX = Number(document.getElementById('jump-x').value) || 0;
         state.centerZ = Number(document.getElementById('jump-z').value) || 0;
-        updateHash();
-        renderMap();
+        updateHash(); renderMap();
       });
       document.getElementById('btn-zoom-in').addEventListener('click', () => { state.blocksPerPx = Math.max(0.5, state.blocksPerPx * 0.72); renderMap(); });
       document.getElementById('btn-zoom-out').addEventListener('click', () => { state.blocksPerPx = Math.min(32, state.blocksPerPx * 1.35); renderMap(); });
@@ -595,23 +902,29 @@
         showToast('Copied /tp command!');
       });
       document.getElementById('btn-share').addEventListener('click', () => {
-        updateHash();
-        navigator.clipboard?.writeText(window.location.href);
+        updateHash(); navigator.clipboard?.writeText(window.location.href);
         showToast('Copied shareable seed link!');
       });
-      window.addEventListener('resize', renderMap);
+      window.addEventListener('resize', () => {
+        if (state.mode === '2d') renderMap();
+        else if (renderer && camera) {
+          const r = document.getElementById('three-root');
+          camera.aspect = r.clientWidth / Math.max(1, r.clientHeight);
+          camera.updateProjectionMatrix();
+          renderer.setSize(r.clientWidth, r.clientHeight);
+        }
+      });
     }
 
     window.addEventListener('load', async () => {
       readHash();
       buildFeatureBar();
+      initThree();
       wireEvents();
       try {
-        if (typeof createCubiomesModule !== 'function') {
-          throw new Error('WASM not built yet — push to GitHub to run the Actions workflow!');
-        }
+        if (typeof createCubiomesModule !== 'function') throw new Error('WASM not built yet — push to GitHub Actions!');
         state.mod = await createCubiomesModule();
-        document.getElementById('engine-status').textContent = 'Cubiomes WASM v2 · 1:1 Java Accuracy';
+        document.getElementById('engine-status').textContent = 'Cubiomes WASM 3D Ready';
         document.getElementById('engine-status').className = 'text-[10px] text-emerald-400 font-semibold';
         initGenerator();
       } catch (err) {
