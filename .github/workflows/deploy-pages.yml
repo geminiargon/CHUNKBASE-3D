@@ -45,8 +45,8 @@ jobs:
             -s EXPORT_NAME="createCubiomesModule" \
             -s ALLOW_MEMORY_GROWTH=1 \
             -s INITIAL_MEMORY=33554432 \
-            -s EXPORTED_FUNCTIONS='["_malloc","_free","_cb_init","_cb_render_rgba","_cb_get_biome_at","_cb_get_spawn","_cb_find_structures"]' \
-            -s EXPORTED_RUNTIME_METHODS='["HEAPU8","HEAP32"]' \
+-s EXPORTED_FUNCTIONS='["_malloc","_free","_cb_init","_cb_render_rgba","_cb_get_biome_at","_cb_get_biome_name","_cb_get_spawn","_cb_find_structures","_cb_get_strongholds","_cb_is_slime_chunk"]' \
+            -s EXPORTED_RUNTIME_METHODS='["HEAPU8","HEAP32","UTF8ToString"]' \
             -o public/wasm/cubiomes.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
