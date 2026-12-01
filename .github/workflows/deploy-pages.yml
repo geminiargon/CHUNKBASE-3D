@@ -1,0 +1,56 @@
+name: Build Cubiomes WASM & Deploy Seed Map
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clone Cubiomes
+        run: git clone --depth 1 https://github.com/Cubitect/cubiomes.git vendor/cubiomes
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: latest
+      - name: Compile Cubiomes to WASM
+        run: |
+          mkdir -p public/wasm
+          emcc -O3 -fwrapv \
+            -Ivendor/cubiomes \
+            wasm/bridge.c \
+            vendor/cubiomes/noise.c \
+            vendor/cubiomes/biomes.c \
+            vendor/cubiomes/layers.c \
+            vendor/cubiomes/biomenoise.c \
+            vendor/cubiomes/generator.c \
+            vendor/cubiomes/finders.c \
+            vendor/cubiomes/util.c \
+            -s WASM=1 \
+            -s MODULARIZE=1 \
+            -s EXPORT_NAME="createCubiomesModule" \
+            -s ALLOW_MEMORY_GROWTH=1 \
+            -s INITIAL_MEMORY=33554432 \
+            -s EXPORTED_FUNCTIONS='["_malloc","_free","_cb_init","_cb_render_rgba","_cb_get_biome_at","_cb_get_spawn","_cb_find_structures"]' \
+            -s EXPORTED_RUNTIME_METHODS='["HEAPU8","HEAP32"]' \
+            -o public/wasm/cubiomes.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - id: deployment
+        uses: actions/deploy-pages@v4
