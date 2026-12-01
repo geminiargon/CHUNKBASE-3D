@@ -1,0 +1,26 @@
+name: Build PaperMC Chunk API Plugin
+
+on:
+  push:
+    paths: [ 'paper-plugin/**' ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12'
+      - name: Build Plugin JAR
+        working-directory: paper-plugin
+        run: gradle build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChunkBase3DApi-jar
+          path: paper-plugin/build/libs/*.jar
