@@ -6,6 +6,7 @@
 #include "util.h"
 
 static Generator g_gen;
+static SurfaceNoise g_sn;
 static int g_mc = MC_NEWEST;
 static int g_dim = DIM_OVERWORLD;
 static uint64_t g_seed = 0;
@@ -32,6 +33,7 @@ void cb_init(int version_code, int dim, uint32_t seed_lo, uint32_t seed_hi) {
     g_seed = ((uint64_t)seed_hi << 32) | (uint64_t)seed_lo;
     setupGenerator(&g_gen, g_mc, 0);
     applySeed(&g_gen, g_dim, g_seed);
+    initSurfaceNoise(&g_sn, g_dim, g_seed);
 }
 
 int cb_render_rgba(int x, int z, int w, int h, int scale, int y_level, int highlight_bid, uint8_t *out_rgba) {
@@ -61,7 +63,6 @@ int cb_render_rgba(int x, int z, int w, int h, int scale, int y_level, int highl
             uint8_t cb = g_biome_colors[bid][2];
 
             if (highlight_bid >= 0 && bid != highlight_bid) {
-                // Dim non-matching biomes so highlighted biome pops clearly
                 cr = (uint8_t)(cr / 4 + 10);
                 cg = (uint8_t)(cg / 4 + 14);
                 cb = (uint8_t)(cb / 4 + 22);
@@ -74,6 +75,45 @@ int cb_render_rgba(int x, int z, int w, int h, int scale, int y_level, int highl
     }
     free(ids);
     return err == 0 ? 1 : 0;
+}
+
+int cb_get_terrain_3d(int x4, int z4, int w, int h, float *out_y, uint8_t *out_rgba) {
+    if (!out_y || !out_rgba || w <= 0 || h <= 0) return 0;
+    int total = w * h;
+    int *ids = (int *)malloc((size_t)total * sizeof(int));
+    if (!ids) return 0;
+
+    int ok = 0;
+    if (g_dim == DIM_OVERWORLD) {
+        int err = mapApproxHeight(out_y, ids, &g_gen, &g_sn, x4, z4, w, h);
+        ok = (err == 0);
+    } else {
+        Range r = {4, x4, z4, w, h, 16, 1};
+        int *cache = allocCache(&g_gen, r);
+        if (cache) {
+            if (genBiomes(&g_gen, cache, r) == 0) {
+                for (int i = 0; i < total; i++) {
+                    ids[i] = cache[i];
+                    out_y[i] = (g_dim == DIM_END) ? 60.0f : 64.0f;
+                }
+                ok = 1;
+            }
+            free(cache);
+        }
+    }
+
+    if (ok) {
+        for (int i = 0; i < total; i++) {
+            int bid = ids[i];
+            if (bid < 0 || bid >= 256) bid = 0;
+            out_rgba[i * 4 + 0] = g_biome_colors[bid][0];
+            out_rgba[i * 4 + 1] = g_biome_colors[bid][1];
+            out_rgba[i * 4 + 2] = g_biome_colors[bid][2];
+            out_rgba[i * 4 + 3] = 255;
+        }
+    }
+    free(ids);
+    return ok;
 }
 
 int cb_get_biome_at(int x, int y, int z) {
