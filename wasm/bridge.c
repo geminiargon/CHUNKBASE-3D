@@ -34,7 +34,7 @@ void cb_init(int version_code, int dim, uint32_t seed_lo, uint32_t seed_hi) {
     applySeed(&g_gen, g_dim, g_seed);
 }
 
-int cb_render_rgba(int x, int z, int w, int h, int scale, int y_level, uint8_t *out_rgba) {
+int cb_render_rgba(int x, int z, int w, int h, int scale, int y_level, int highlight_bid, uint8_t *out_rgba) {
     if (!out_rgba || w <= 0 || h <= 0) return 0;
     if (scale != 1 && scale != 4 && scale != 16 && scale != 64) scale = 4;
 
@@ -56,9 +56,19 @@ int cb_render_rgba(int x, int z, int w, int h, int scale, int y_level, uint8_t *
         for (int i = 0; i < total; i++) {
             int bid = ids[i];
             if (bid < 0 || bid >= 256) bid = 0;
-            out_rgba[i * 4 + 0] = g_biome_colors[bid][0];
-            out_rgba[i * 4 + 1] = g_biome_colors[bid][1];
-            out_rgba[i * 4 + 2] = g_biome_colors[bid][2];
+            uint8_t cr = g_biome_colors[bid][0];
+            uint8_t cg = g_biome_colors[bid][1];
+            uint8_t cb = g_biome_colors[bid][2];
+
+            if (highlight_bid >= 0 && bid != highlight_bid) {
+                // Dim non-matching biomes so highlighted biome pops clearly
+                cr = (uint8_t)(cr / 4 + 10);
+                cg = (uint8_t)(cg / 4 + 14);
+                cb = (uint8_t)(cb / 4 + 22);
+            }
+            out_rgba[i * 4 + 0] = cr;
+            out_rgba[i * 4 + 1] = cg;
+            out_rgba[i * 4 + 2] = cb;
             out_rgba[i * 4 + 3] = 255;
         }
     }
@@ -68,6 +78,11 @@ int cb_render_rgba(int x, int z, int w, int h, int scale, int y_level, uint8_t *
 
 int cb_get_biome_at(int x, int y, int z) {
     return getBiomeAt(&g_gen, 1, x, y, z);
+}
+
+const char *cb_get_biome_name(int bid) {
+    const char *name = biome2str(g_mc, bid);
+    return name ? name : "unknown";
 }
 
 void cb_get_spawn(int32_t *out_xz) {
@@ -80,6 +95,24 @@ void cb_get_spawn(int32_t *out_xz) {
     Pos p = getSpawn(&g_gen);
     out_xz[0] = p.x;
     out_xz[1] = p.z;
+}
+
+int cb_get_strongholds(int max_count, int32_t *out_xz) {
+    if (!out_xz || max_count <= 0 || g_dim != DIM_OVERWORLD) return 0;
+    StrongholdIter sh;
+    initFirstStronghold(&sh, g_mc, g_seed);
+    int count = 0;
+    while (count < max_count && nextStronghold(&sh, &g_gen) > 0) {
+        out_xz[count * 2 + 0] = sh.pos.x;
+        out_xz[count * 2 + 1] = sh.pos.z;
+        count++;
+    }
+    return count;
+}
+
+int cb_is_slime_chunk(int cx, int cz) {
+    if (g_dim != DIM_OVERWORLD) return 0;
+    return isSlimeChunk(g_seed, cx, cz) ? 1 : 0;
 }
 
 int cb_find_structures(int struct_type, int min_bx, int min_bz, int max_bx, int max_bz, int32_t *out_xz, int max_count) {
