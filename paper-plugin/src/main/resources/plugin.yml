@@ -1,0 +1,5 @@
+name: ChunkBase3DApi
+version: 1.0.0
+main: dev.chunkbase3d.ChunkApiPlugin
+api-version: '1.21'
+description: On-demand chunk extraction HTTP API for ChunkBase 3D
